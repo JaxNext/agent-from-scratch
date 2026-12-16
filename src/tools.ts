@@ -2,13 +2,13 @@ import fs from "fs";
 import type { ChatCompletionTool } from "openai/resources/chat/completions";
 import { exec } from "node:child_process";
 import { promisify } from "node:util";
-import { createInterface } from "node:readline/promises";
+import { createInterface, type Interface } from "node:readline/promises";
 import { stdin, stdout } from "node:process";
 
 const execAsync = promisify(exec);
 
 async function read_file(path: string) {
-    return await fs.readFileSync(path)
+    return await fs.promises.readFile(path, 'utf8')
 }
 
 async function write_file(path: string, content: string) {
@@ -16,18 +16,27 @@ async function write_file(path: string, content: string) {
     return `Successfully write file ${path}`
 }
 
-async function confirm(question:string): Promise<boolean> {
-    const rl = createInterface({
+let rl: Interface | undefined
+
+function getReadline(): Interface {
+    rl ??= createInterface({
         input: stdin,
         output: stdout
     })
+    return rl
+}
+
+function closeReadline(): void {
+    rl?.close()
+    rl = undefined
+}
+
+async function confirm(question:string): Promise<boolean> {
     try {
-        const answer = await rl.question(`${question} (y/N) `)
+        const answer = await getReadline().question(`${question} (y/N) `)
         return /^y(es)?$/i.test(answer.trim())
     } catch (error) {
         return false
-    } finally {
-        rl.close()
     }
 }
 
@@ -120,8 +129,17 @@ async function callTool(name: string, rawArgs: string): Promise<string> {
             return `Invalid JSON arguments for ${name}: ${rawArgs}`
         }
     }
-
-    return tool.run(...(Object.values(args)))
+    let result = ''
+    try {
+        result = await tool.run(...(Object.values(args)))
+    } catch (error) {
+        result = `Tool ${name} returns error: ${JSON.stringify(error)}`
+    }
+    const MAX_OUTPUT_LENTH = 4000
+    if (result.length > MAX_OUTPUT_LENTH) {
+        result = `${result.slice(0, MAX_OUTPUT_LENTH)} \n 超出长度上限，已截断`
+    }
+    return  result
 }
 
 export {
@@ -130,4 +148,6 @@ export {
     run_shell,
     getSchema,
     callTool,
+    getReadline,
+    closeReadline,
 }

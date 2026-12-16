@@ -1,6 +1,6 @@
 import OpenAI from "openai";
 import type { ChatCompletionMessageParam } from "openai/resources/chat/completions";
-import { getSchema, callTool } from "./tools.js";
+import { getSchema, callTool, getReadline, closeReadline } from "./tools.js";
 
 const openai = new OpenAI({
   baseURL: 'https://api.deepseek.com',
@@ -30,15 +30,9 @@ async function runToolCalls(msg: ChatCompletionMessageParam): Promise<ChatComple
   }))
 }
 
-async function main(): Promise<void> {
+async function runAgent(messages) {
   const MAX_LOOP = 10
   let loopCount = 0
-  let messages: ChatCompletionMessageParam[] = [
-    {
-      role: 'user',
-      content: 'In current directory, create a file index.js for the purpose of printing string "Hello, agent", then run it' 
-    }
-  ]
 
   while (true) {
     const response = await sendMessage(messages)
@@ -47,9 +41,7 @@ async function main(): Promise<void> {
     messages.push(currentMsg)
 
     if (loopCount >= MAX_LOOP || !currentMsg.tool_calls?.length) {
-      console.log('RRR', currentMsg.content);
-      
-      return
+      return currentMsg.content
     }
 
     const toolCallResMsgs = await runToolCalls(currentMsg)
@@ -61,6 +53,30 @@ async function main(): Promise<void> {
   // for await (const chunk of stream) {
   //   console.log(chunk?.choices?.[0]?.delta?.content);
   // }
+}
+
+async function main(): Promise<void> {
+  let messages: ChatCompletionMessageParam[] = []
+  const rl = getReadline()
+
+  try {
+    while (true) {
+      
+      const userInput = await rl.question('User> ')
+      if (['exit', 'quit'].includes(userInput)) {
+        return
+      }
+      messages.push({
+        role: 'user',
+        content: userInput
+      })
+
+      const response = await runAgent(messages)
+      console.log(`\nAgent> ${response}\n`)
+    }
+  } finally {
+    closeReadline()
+  }
 }
 
 main();
