@@ -2,8 +2,7 @@ import fs from "fs";
 import type { ChatCompletionTool } from "openai/resources/chat/completions";
 import { exec } from "node:child_process";
 import { promisify } from "node:util";
-import { createInterface, type Interface } from "node:readline/promises";
-import { stdin, stdout } from "node:process";
+import { checkPermissions, TOOL_RISK } from "./tools.permission.js";
 
 const execAsync = promisify(exec);
 
@@ -16,36 +15,8 @@ async function write_file(path: string, content: string) {
     return `Successfully write file ${path}`
 }
 
-let rl: Interface | undefined
-
-function getReadline(): Interface {
-    rl ??= createInterface({
-        input: stdin,
-        output: stdout
-    })
-    return rl
-}
-
-function closeReadline(): void {
-    rl?.close()
-    rl = undefined
-}
-
-async function confirm(question:string): Promise<boolean> {
-    try {
-        const answer = await getReadline().question(`${question} (y/N) `)
-        return /^y(es)?$/i.test(answer.trim())
-    } catch (error) {
-        return false
-    }
-}
-
-type Approve = (question: string) => Promise<boolean>;
-
-async function run_shell(command: string, approve: Approve = confirm): Promise<string> {
+async function run_shell(command: string): Promise<string> {
     if (!command.trim()) return ""
-    const confirmation = await approve(`Are you sure to run [${command}]?`)
-    if (!confirmation) return "User declined to run the command."
 
     try {
         const { stdout, stderr } = await execAsync(command, {
@@ -68,6 +39,7 @@ const definitions = {
             },
             required: ['path'],
         },
+        risk: TOOL_RISK.SAFE,
         run: read_file,
     },
     write_file: {
@@ -79,6 +51,7 @@ const definitions = {
             },
             required: ['path', 'content'],
         },
+        risk: TOOL_RISK.CONFIRM,
         run: write_file,
     },
     run_shell: {
@@ -89,6 +62,7 @@ const definitions = {
             },
             required: ['command'],
         },
+        risk: TOOL_RISK.CONFIRM,
         run: run_shell,
     },
 }
@@ -110,6 +84,7 @@ for (const [name, definition] of Object.entries(definitions)) {
             },
         },
         run: definition.run,
+        risk: definition.risk
     }
 }
 
@@ -128,6 +103,14 @@ async function callTool(name: string, rawArgs: string): Promise<string> {
         } catch {
             return `Invalid JSON arguments for ${name}: ${rawArgs}`
         }
+    }
+    try {
+        const res = await checkPermissions({ name, args, risk: tool.risk})
+        if (!res.allowed) {
+            return `No permission, reasion: ${res.reason}`
+        }
+    } catch(error) {
+        return `Error when call tool ${name}: ${JSON.stringify(error)}`
     }
     let result = ''
     try {
@@ -148,6 +131,4 @@ export {
     run_shell,
     getSchema,
     callTool,
-    getReadline,
-    closeReadline,
 }

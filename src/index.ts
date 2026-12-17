@@ -1,6 +1,7 @@
 import OpenAI from "openai";
 import type { ChatCompletionMessageParam } from "openai/resources/chat/completions";
-import { getSchema, callTool, getReadline, closeReadline } from "./tools.js";
+import { getSchema, callTool } from "./tools.js";
+import { getReadline, closeReadline } from "./utils.js";
 
 const openai = new OpenAI({
   baseURL: 'https://api.deepseek.com',
