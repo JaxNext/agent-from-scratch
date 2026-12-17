@@ -2,7 +2,7 @@ import fs from "fs";
 import type { ChatCompletionTool } from "openai/resources/chat/completions";
 import { exec } from "node:child_process";
 import { promisify } from "node:util";
-import { checkPermissions, TOOL_RISK } from "./tools.permission.js";
+import { checkPermissions, TOOL_RISK, WORKSPACE_DIR } from "./tools.permission.js";
 
 const execAsync = promisify(exec);
 
@@ -20,6 +20,7 @@ async function run_shell(command: string): Promise<string> {
 
     try {
         const { stdout, stderr } = await execAsync(command, {
+            cwd: WORKSPACE_DIR,
             timeout: 30_000,
             maxBuffer: 10 * 1024 * 1024,
         })
