@@ -1,3 +1,38 @@
-# Write an AI agent from scratch
+# 从零写一个智能体
 
-Practice code following tutorial <https://namiai.tech/agent/>
+> 教程 <https://namiai.tech/agent/> 的跟练代码
+
+## Roadmap
+
+- 用 node.js 调用 DeepSeek API 完成一次问答
+
+```javascript
+const openai = new OpenAI(...)
+openai.chat.completions.create({ model, messages, stream })
+```
+- 封装对话方法 sendMessage(messages)
+- 实现三个方法
+    - 读指定路径的文件内容 `await fs.promises.readFile(path, 'utf8')`
+    - 编辑指定文件的内容 `await fs.promises.writeFile(path, content)`
+    - 运行命令行指令（运行前用户确认）
+
+    ```javascript
+    const rl = createInterface({
+        input: stdin,
+        output: stdout
+    })
+    const userResponse = await rl.question(`Are you sure to run [${command}]? (y/N) `)
+    const confirmation = /^y(es)?$/i.test(userResponse)
+    if (!confirmation) return
+    const { stdout, stderr } = await execAsync(command, {
+        timeout: 30_000,
+        maxBuffer: 10 * 1024 * 1024,
+    })
+    ```
+- 将三个方法包装成工具，传入 create 方法的参数中
+- 把工具封装成单独模块，达到新增工具时改动最小的目的（Todo：还有没有更好的实现方式？）
+- 实现工具调用逻辑：智能体里面有一个 while 循环。每次循环给 LLM 发一次消息，根据 LLM 返回（response.choices[0].message.tool_calls）判断是否需要调用工具，如果需要就执行工具，然后把执行结果包装进 messages 让 LLM 生成下一轮回复；如果不执行工具，就退出循环。
+- 给工具执行结果增加超限截断，防止撑爆上下文
+- 给智能体 while 循环设置最大循环次数，防止死循环
+- 实现连续对话：在单轮智能体执行（含多次工具调用循环）之外再包一层 while 循环，仅当用户输入 exit/quit 时关闭对话；否则，当 LLM 返回回复后，再开一个 readline.question 等待用户输入下一个问题。
+- 把 readline 提升到进程顶层，避免出现用户输入一个字符，终端重复显示多次的问题。关闭对话时关闭 readline。
