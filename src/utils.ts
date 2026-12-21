@@ -24,3 +24,17 @@ export async function confirm(question:string): Promise<boolean> {
         return false
     }
 }
+
+export async function choose({ question, options}) {
+    try {
+        const answer = await getReadline().question(`${question}\n${options.map((x, i) => `${i + 1}. ${x.label}\n`)}Please enter a number between 1 and ${options.length}\n`)
+        const value = Number(answer)
+        if (!Number.isInteger(value)) {
+            return ''
+        } else {
+            return options[value - 1]?.value || ''
+        }
+    } catch (error) {
+        return ''
+    }
+}
