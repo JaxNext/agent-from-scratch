@@ -77,6 +77,7 @@ export async function checkPermissions({ name, risk, args }) {
     if (risk === TOOL_RISK.CONFIRM || !risk) {
         let callRequest = `call tool ${name} with parameters ${JSON.stringify(args)}`
 
+        let hasDangerousCommand = false
         if (typeof args.command === 'string') {
             const { label, severity } = scanCommand(args.command)
             if (severity === TOOL_RISK.DENY) {
@@ -86,11 +87,12 @@ export async function checkPermissions({ name, risk, args }) {
                 }
             } else if (severity === TOOL_RISK.CONFIRM) {
                 callRequest += ` (Involves ${label})`
+                hasDangerousCommand = true
             }
         }
 
         const isRememberToAllowed =  rememberMap[REMEMBER_LEVEL.ALWAYS_CURRENT].includes(name) || rememberMap[REMEMBER_LEVEL.ALWAYS_GLOBAL].includes(name)
-        if (!isRememberToAllowed) {
+        if (!isRememberToAllowed || hasDangerousCommand) {
             const confirmation = await choose({
                 question: `Sure to ${callRequest}?`,
                 options: [
