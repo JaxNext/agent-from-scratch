@@ -2,6 +2,7 @@ import OpenAI from "openai";
 import type { ChatCompletionMessageParam } from "openai/resources/chat/completions";
 import { getSchema, callTool } from "./tools.js";
 import { getReadline, closeReadline } from "./utils.js";
+import { askUserToChooseASession, getMessages, saveNewMsgs } from "./persistence.js";
 
 const openai = new OpenAI({
   baseURL: 'https://api.deepseek.com',
@@ -10,7 +11,8 @@ const openai = new OpenAI({
 
 const tools = getSchema()
 
-async function sendMessage(messages: ChatCompletionMessageParam[]) {
+async function sendMessage() {
+  let messages = await getMessages()
   return openai.chat.completions.create({
     model: 'deepseek-flash',
     messages,
@@ -31,22 +33,26 @@ async function runToolCalls(msg: ChatCompletionMessageParam): Promise<ChatComple
   }))
 }
 
-async function runAgent(messages) {
+async function runAgent() {
   const MAX_LOOP = 10
   let loopCount = 0
 
   while (true) {
-    const response = await sendMessage(messages)
-    // console.log('RRR', ...(response.choices[0].message.tool_calls?.map(x => x.function)));
+    const response = await sendMessage()
     const currentMsg = response.choices[0].message
-    messages.push(currentMsg)
+    await saveNewMsgs({
+      newMsgs: [response]
+    })
 
     if (loopCount >= MAX_LOOP || !currentMsg.tool_calls?.length) {
       return currentMsg.content
     }
 
     const toolCallResMsgs = await runToolCalls(currentMsg)
-    messages.push(...toolCallResMsgs)
+    
+    await saveNewMsgs({
+      newMsgs: toolCallResMsgs
+    })
 
     loopCount ++
   }
@@ -57,22 +63,26 @@ async function runAgent(messages) {
 }
 
 async function main(): Promise<void> {
-  let messages: ChatCompletionMessageParam[] = []
+  await askUserToChooseASession()
+
   const rl = getReadline()
 
   try {
     while (true) {
       
       const userInput = await rl.question('User> ')
-      if (['exit', 'quit'].includes(userInput)) {
+      if (['exit', 'quit'].includes(userInput.trim().toLowerCase())) {
         return
       }
-      messages.push({
-        role: 'user',
-        content: userInput
+      
+      await saveNewMsgs({
+        newMsgs: [{
+          role: 'user',
+          content: userInput
+        }]
       })
 
-      const response = await runAgent(messages)
+      const response = await runAgent()
       console.log(`\nAgent> ${response}\n`)
     }
   } finally {
@@ -80,4 +90,12 @@ async function main(): Promise<void> {
   }
 }
 
-main();
+main()
+  .catch((error) => {
+    console.error(error)
+    process.exitCode = 1
+  })
+  .finally(() => {
+    process.stdin.pause()
+    process.exit()
+  })
