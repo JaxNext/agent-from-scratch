@@ -121,7 +121,7 @@ async function callTool(name: string, rawArgs: string): Promise<string> {
     }
     const MAX_OUTPUT_LENTH = 4000
     if (result.length > MAX_OUTPUT_LENTH) {
-        result = `${result.slice(0, MAX_OUTPUT_LENTH)} \n 超出长度上限，已截断`
+        result = `${result.slice(0, MAX_OUTPUT_LENTH / 2)} ...Tool ${name} result ${result.length - MAX_OUTPUT_LENTH} chars were omitted... ${result.slice(-MAX_OUTPUT_LENTH / 2)}`
     }
     return  result
 }

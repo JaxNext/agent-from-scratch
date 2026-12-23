@@ -71,12 +71,28 @@ export async function getMessages(sessionId: string = currentSessionId) {
     const history = await readHistory(sessionId)
     
     const messages = history.map(x => {
-        if (x.choices?.[0]?.message) {
+        if (typeof x.role === 'string') {
+            return x
+        }
+        if (x.choices?.[0]?.message?.role) {
             return x.choices[0].message
         }
-        return x
-    })
+        return null
+    }).filter(Boolean)
 
-    return messages
+
+    const lastUserIndex = messages.findLastIndex(x => x.role === 'user')
+
+    const KEEP_RECENT_TOOL_RESULT = 4
+
+    const clearedMessages = messages.map((x, i) => {
+        if (i < lastUserIndex - KEEP_RECENT_TOOL_RESULT && x.role === 'tool') {
+            return {
+                ...x,
+                content: `earlier tool result cleared`
+            }
+        }
+    })
+    return clearedMessages
 }
 
