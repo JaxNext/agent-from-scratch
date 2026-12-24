@@ -93,4 +93,3 @@ export async function getMessages(sessionId: string = currentSessionId) {
     })
     return clearedMessages
 }
-

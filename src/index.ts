@@ -3,7 +3,7 @@ import { styleText } from "node:util";
 import type { ChatCompletionMessageParam } from "openai/resources/chat/completions";
 import { getSchema, callTool } from "./tools.js";
 import { getReadline, closeReadline } from "./utils.js";
-import { askUserToChooseASession, getMessages, saveNewMsgs } from "./persistence.js";
+import { askUserToChooseASession, getMessages, saveNewMsgs } from "./context.js";
 import { getCurrentModel } from "./model.js";
 
 const openai = new OpenAI({
@@ -78,7 +78,6 @@ async function runAgent() {
         newMsgs: toolCallResMsgs
       })
     }
-
     loopCount ++
   }
 }
