@@ -43,3 +43,4 @@ openai.chat.completions.create({ model, messages, stream })
 - reasoning_content、content、tool call decision & result 都打印出来。
 - 调用工具时，工具输出的结果不要直接回传给 LLM，因为可能会有巨量内容导致上下文溢出。需要先定一个字符数阈值，超出阈值时只留头尾砍掉中间，并且在中间标明省略了多少个字符。然后再拼接到 messages 里。
 - 对话早期的工具结果里，content 可以替换成占位字符，减少无关上下文。
+- 支持选择模型；选择模型后把选中模型存到本地，跨对话有效。

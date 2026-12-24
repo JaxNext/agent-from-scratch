@@ -4,18 +4,22 @@ import type { ChatCompletionMessageParam } from "openai/resources/chat/completio
 import { getSchema, callTool } from "./tools.js";
 import { getReadline, closeReadline } from "./utils.js";
 import { askUserToChooseASession, getMessages, saveNewMsgs } from "./persistence.js";
+import { getCurrentModel } from "./model.js";
 
 const openai = new OpenAI({
   baseURL: 'https://api.deepseek.com',
   apiKey: process.env.DEEPSEEK_API_KEY
 })
 
+let contextWindow = 0
+let modelId = ''
+
 const tools = getSchema()
 
 async function sendMessage() {
   let messages = await getMessages()
   return openai.chat.completions.create({
-    model: 'deepseek-flash',
+    model: modelId,
     messages,
     stream: false,
     tools
@@ -80,6 +84,10 @@ async function runAgent() {
 }
 
 async function main(): Promise<void> {
+  const currentModelInfo = await getCurrentModel(openai)
+  
+  contextWindow = currentModelInfo.context_window
+  modelId = currentModelInfo.id
   await askUserToChooseASession()
 
   const rl = getReadline()

@@ -1,12 +1,9 @@
 import fs from "node:fs/promises";
-import os from "node:os";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
 import { choose } from "./utils.js";
+import { SESSIONS_DIR, HISTORY_FILE_NAME } from "./config.js";
 
-const AGENT_STATE_DIR = path.join(os.homedir(), 'handmade-agent') 
-const SESSIONS_DIR = path.join(AGENT_STATE_DIR, 'sessions')
-const HISTORY_FILE_NAME = 'history.json'
 let currentSessionId = ''
 
 export async function createSession() {
@@ -92,6 +89,7 @@ export async function getMessages(sessionId: string = currentSessionId) {
                 content: `earlier tool result cleared`
             }
         }
+        return x
     })
     return clearedMessages
 }
