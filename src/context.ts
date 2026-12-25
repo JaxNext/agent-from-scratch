@@ -153,9 +153,11 @@ export async function getMessages(sessionId: string = currentSessionId) {
 export async function getCurrentUsage(sessionId = currentSessionId) {
     const history = await readHistory(sessionId)
     const lastUsageIndex = history.findLastIndex(x => x.usage)
-    if (lastUsageIndex < 0) return 0
-    const { usage } = history[lastUsageIndex]
-    const { prompt_tokens = 0, completion_tokens = 0 } = usage || {}
+    let promptTokens = 0
+    let completionTokens = 0
+    const { usage } = history[lastUsageIndex] || { prompt_tokens: 0, completion_tokens: 0 }
+    promptTokens = usage.prompt_tokens
+    completionTokens = usage.completion_tokens
 
     const tail = history.slice(lastUsageIndex + 1)
 
