@@ -38,3 +38,10 @@ export async function choose({ question, options}) {
         return ''
     }
 }
+
+const CHARS_PER_TOKEN = 3
+
+export function estimateTokens(value: unknown): number {
+    if (!value) return 0
+    return Math.ceil(JSON.stringify(value).length / CHARS_PER_TOKEN)
+}

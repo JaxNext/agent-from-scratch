@@ -1,8 +1,10 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
-import { choose } from "./utils.js";
+import { choose, estimateTokens } from "./utils.js";
 import { SESSIONS_DIR, HISTORY_FILE_NAME } from "./config.js";
+import { styleText } from "node:util";
+import { sendMessage } from "./index.js";
 
 let currentSessionId = ''
 
@@ -53,7 +55,7 @@ function getSessionFilePath(sessionId: string) {
     return path.join(SESSIONS_DIR, sessionId, HISTORY_FILE_NAME)
 }
 
-async function readHistory(sessionId: string) {
+async function readHistory(sessionId: string = currentSessionId) {
     const sessionFilePath = getSessionFilePath(sessionId)
     return JSON.parse(await fs.readFile(sessionFilePath, 'utf-8'))
 }
@@ -62,6 +64,60 @@ export async function saveNewMsgs({ sessionId = currentSessionId, newMsgs }) {
     const sessionFilePath = getSessionFilePath(sessionId)
     const history = await readHistory(sessionId)
     await fs.writeFile(sessionFilePath, JSON.stringify([...history, ...newMsgs], null, 4))
+}
+
+
+export async function compactHistory() {
+  console.log(`\nSystem> ${styleText('yellow', 'Start compacting...')}\n`)
+  const history = await readHistory()
+  const lastUserIndex = history.findLastIndex(x => x.role === 'user')
+
+  if (lastUserIndex <= 0) return
+  
+  const oldHistory = history.slice(0, lastUserIndex) // todo: the last user msg could be a huge one
+
+  const oldHistoryStr = oldHistory.filter(x => {
+    const isUserMsg = x.role === 'user'
+    const isSystemMsg = x.role === 'system'
+    const isAssistantMsg = x.choices?.[0]?.message?.role === 'assistant'
+    return isAssistantMsg || isUserMsg || isSystemMsg
+  }).map(x => {
+    const entry = x.role ? x : x.choices?.[0]?.message
+    return `${entry.role}: ${entry.content ?? ''}`
+  }).join('\n\n')
+  if (!oldHistoryStr) return
+
+  const response = await sendMessage({
+    msgList: [
+      {
+        role: 'system',
+        content: `Summarize the conversation into a compact brief. Keep facts, decisions, file paths and unfinished tasks. Drop chit-chat.`
+      },
+      {
+        role: 'user',
+        content: oldHistoryStr
+      }
+    ],
+    loadTools: false
+  })
+
+  const summary = response.choices[0].message.content ?? ''
+  await replaceCompactMsg({
+    index: lastUserIndex,
+    summary
+  })
+  console.log(`\nSystem> ${styleText('yellow', 'Compact complete.')}\n`)
+}
+
+export async function replaceCompactMsg({ sessionId = currentSessionId, summary, index }) {
+    const sessionFilePath = getSessionFilePath(sessionId)
+    const history = await readHistory(sessionId)
+    const compactMsg = {
+        role: 'system',
+        content: `Summary of earlier conversation: \n\n${summary}`
+    }
+
+    await fs.writeFile(sessionFilePath, JSON.stringify([compactMsg, ...(history.slice(index))], null, 4))
 }
 
 export async function getMessages(sessionId: string = currentSessionId) {
@@ -92,4 +148,18 @@ export async function getMessages(sessionId: string = currentSessionId) {
         return x
     })
     return clearedMessages
+}
+
+export async function getCurrentUsage(sessionId = currentSessionId) {
+    const history = await readHistory(sessionId)
+    const lastUsageIndex = history.findLastIndex(x => x.usage)
+    if (lastUsageIndex < 0) return 0
+    const { usage } = history[lastUsageIndex]
+    const { prompt_tokens = 0, completion_tokens = 0 } = usage || {}
+
+    const tail = history.slice(lastUsageIndex + 1)
+
+    const tailTokens = estimateTokens(JSON.stringify(tail))
+
+    return prompt_tokens + completion_tokens + tailTokens
 }

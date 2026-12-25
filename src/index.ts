@@ -3,7 +3,7 @@ import { styleText } from "node:util";
 import type { ChatCompletionMessageParam } from "openai/resources/chat/completions";
 import { getSchema, callTool } from "./tools.js";
 import { getReadline, closeReadline } from "./utils.js";
-import { askUserToChooseASession, getMessages, saveNewMsgs } from "./context.js";
+import { askUserToChooseASession, getMessages, saveNewMsgs, getCurrentUsage, compactHistory } from "./context.js";
 import { getCurrentModel } from "./model.js";
 
 const openai = new OpenAI({
@@ -11,18 +11,21 @@ const openai = new OpenAI({
   apiKey: process.env.DEEPSEEK_API_KEY
 })
 
-let contextWindow = 0
-let modelId = ''
+let currentModelInfo = null
 
 const tools = getSchema()
 
-async function sendMessage() {
-  let messages = await getMessages()
+export async function sendMessage({ msgList, loadTools = true } = {}) {
+  let messages = msgList
+  if (!messages){
+    messages = await getMessages()
+  }
+  
   return openai.chat.completions.create({
-    model: modelId,
+    model: currentModelInfo.id,
     messages,
     stream: false,
-    tools
+    tools: loadTools ? tools : undefined
   })
 }
 
@@ -62,6 +65,17 @@ async function runAgent() {
       console.log(`\n\n${styleText('red', `Agent ran too many rounds and couldn't figure it out.`)}\n\n`);
       return
     }
+    const currentUsage = await getCurrentUsage()
+    
+    const { context_window, max_output_tokens } = currentModelInfo
+    const MAX_HISTORY_TOKENS = context_window - max_output_tokens
+    if (currentUsage >= MAX_HISTORY_TOKENS) {
+      const compactRes = await compactHistory()
+      if (!compactRes || (await getCurrentUsage()) >= MAX_HISTORY_TOKENS) {
+        console.log(`System> ${styleText('red', 'History still too large after compaction.')}`);
+        
+      }
+    }
     const response = await sendMessage()
     const { message: currentMsg, finish_reason = '' } = response.choices[0]
     await saveNewMsgs({
@@ -83,10 +97,8 @@ async function runAgent() {
 }
 
 async function main(): Promise<void> {
-  const currentModelInfo = await getCurrentModel(openai)
+  currentModelInfo = await getCurrentModel(openai)
   
-  contextWindow = currentModelInfo.context_window
-  modelId = currentModelInfo.id
   await askUserToChooseASession()
 
   const rl = getReadline()
